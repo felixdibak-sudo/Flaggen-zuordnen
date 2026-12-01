@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Globus-Quiz</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap">
+<style>
+:root{--bg:#dfe9f0;--card:#fff;--tx:#10202c;--mu:#586a78;--sea:#bfdcee;--land:#f8f5ea;--done:#8fd99f;--miss:#f2b27a;--ac:#0b5e8a;--ok:#15803d;--no:#c62828;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#070c11;--card:#15202a;--tx:#e8eef3;--mu:#93a4b3;--sea:#0e2f4b;--land:#d3cfbf;--done:#4fbf6a;--miss:#d98a4b;--ac:#3b9ad0;--ok:#4ade80;--no:#f87171}}
+:root[data-theme="dark"]{--bg:#070c11;--card:#15202a;--tx:#e8eef3;--mu:#93a4b3;--sea:#0e2f4b;--land:#d3cfbf;--done:#4fbf6a;--miss:#d98a4b;--ac:#3b9ad0;--ok:#4ade80;--no:#f87171}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.hud{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top,0px));width:330px;display:grid;gap:10px;max-height:calc(100% - 24px);overflow:auto}
+.glass{background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(8px);border-radius:14px;padding:12px}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+h1{font-size:1.15rem;margin:0}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:9px 14px;background:var(--ac);color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px;gap:3px}
+.seg button{background:none;color:var(--tx);padding:7px 11px}.seg button.on{background:var(--ac);color:#fff}
+button.ghost{background:none;color:var(--tx);border:1px solid var(--mu);padding:6px 10px}
+.card{display:grid;gap:8px;padding:16px}
+.mu{color:var(--mu);font-size:.88rem;margin:0}
+#flag{font:4.2rem/1.1 "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif;min-height:1.1em}
+h2{margin:0;font-size:1.4rem;line-height:1.2}
+#typ{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;padding:9px 12px;border-radius:8px;border:2px solid var(--mu);background:var(--bg);color:var(--tx)}
+#msg{margin:0;min-height:2.6em;font-weight:600}
+#dots{letter-spacing:.2em;color:var(--ac)}
+.zb{position:fixed;right:12px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
+.zb button{width:40px;padding:6px 0;font-size:1.3rem}
+@media(max-width:800px){.hud{display:contents}
+ .top{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px))}.top h1,.rules{display:none}
+ .card{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));padding:12px;gap:6px}
+ #flag{font-size:3rem}h2{font-size:1.2rem}#msg{min-height:2.2em}}
+</style></head><body>
+<canvas id="cv" aria-label="Weltkugel"></canvas>
+<div class="hud">
+<div class="top glass"><h1>🌍 Globus-Quiz</h1>
+<div class="seg"><button class="on" data-m="flag">Flagge zuordnen</button><button data-m="type">Name eingeben</button></div>
+<div><button id="rs" class="ghost">Neu starten</button> <button id="fs" class="ghost" aria-label="Vollbild">⛶</button></div></div>
+<aside class="card glass">
+<p id="sc" class="mu"></p>
+<div id="flag"></div><h2 id="q"></h2><p id="sub" class="mu"></p>
+<div id="typ" hidden><input id="inp" autocomplete="off" autocapitalize="words" placeholder="Name des Landes"><button id="ok">Prüfen</button></div>
+<p id="msg" aria-live="polite"></p>
+<div id="dots" aria-label="Verbleibende Versuche"></div>
+<button id="nx" hidden>Weiter</button>
+<p class="mu rules">Richtig im 1. Versuch 4 Punkte, im 2. Versuch 2, im 3. Versuch 1. Nach drei Fehlversuchen gibt es 0 Punkte und die Auflösung. Gelöste Länder bleiben grün, verpasste orange. Globus ziehen zum Drehen, Mausrad oder +/− zum Zoomen.</p>
+</aside></div>
+<div class="zb"><button id="zi" aria-label="Näher">+</button><button id="zo" aria-label="Weiter weg">−</button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@3.5.17/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson@1.6.27/build/topojson.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/datamaps@0.5.9/dist/datamaps.world.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d'),pc=document.createElement('canvas'),pctx=pc.getContext('2d',{willReadFrequently:true});
+const ISO=("AFG:AF ALB:AL ARE:AE ARG:AR ARM:AM AUS:AU AUT:AT AZE:AZ BDI:BI BEL:BE BEN:BJ BFA:BF BGD:BD BGR:BG BHS:BS BIH:BA BLR:BY BLZ:BZ BOL:BO BRA:BR BRN:BN BTN:BT BWA:BW CAF:CF CAN:CA CHE:CH CHL:CL CHN:CN CIV:CI CMR:CM COD:CD COG:CG COL:CO CRI:CR CUB:CU CYP:CY CZE:CZ DEU:DE DJI:DJ DNK:DK DOM:DO DZA:DZ ECU:EC EGY:EG ERI:ER ESP:ES EST:EE ETH:ET FIN:FI FJI:FJ FRA:FR GAB:GA GBR:GB GEO:GE GHA:GH GIN:GN GMB:GM GNB:GW GNQ:GQ GRC:GR GRL:GL GTM:GT GUY:GY HND:HN HRV:HR HTI:HT HUN:HU IDN:ID IND:IN IRL:IE IRN:IR IRQ:IQ ISL:IS ISR:IL ITA:IT JAM:JM JOR:JO JPN:JP KAZ:KZ KEN:KE KGZ:KG KHM:KH KOR:KR KOS:XK KWT:KW LAO:LA LBN:LB LBR:LR LBY:LY LKA:LK LSO:LS LTU:LT LUX:LU LVA:LV MAR:MA MDA:MD MDG:MG MEX:MX MKD:MK MLI:ML MMR:MM MNE:ME MNG:MN MOZ:MZ MRT:MR MWI:MW MYS:MY NAM:NA NER:NE NGA:NG NIC:NI NLD:NL NOR:NO NPL:NP NZL:NZ OMN:OM PAK:PK PAN:PA PER:PE PHL:PH PNG:PG POL:PL PRK:KP PRT:PT PRY:PY PSE:PS QAT:QA ROU:RO RUS:RU RWA:RW SAU:SA SDN:SD SDS:SS SSD:SS SEN:SN SLB:SB SLE:SL SLV:SV SOM:SO SRB:RS SUR:SR SVK:SK SVN:SI SWE:SE SWZ:SZ SYR:SY TCD:TD TGO:TG THA:TH TJK:TJ TKM:TM TLS:TL TTO:TT TUN:TN TUR:TR TWN:TW TZA:TZ UGA:UG UKR:UA URY:UY USA:US UZB:UZ VEN:VE VNM:VN VUT:VU YEM:YE ZAF:ZA ZMB:ZM ZWE:ZW").split(' ').reduce((o,x)=>{const[a,b]=x.split(':');o[a]=b;return o},{});
+const AL={USA:'usa,amerika',GBR:'uk,england,grossbritannien',ARE:'vae',CZE:'tschechei',CIV:'elfenbeinkueste',TLS:'osttimor',MKD:'mazedonien',MMR:'burma',SWZ:'swasiland',BIH:'bosnien',BLR:'weissrussland',COD:'drkongo',COG:'republikkongo'};
+let dnD,dnE;try{dnD=new Intl.DisplayNames(['de'],{type:'region'});dnE=new Intl.DisplayNames(['en'],{type:'region'})}catch(e){}
+const norm=s=>s.toLowerCase().replace(/\(.*?\)/g,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
+function lev(a,b){if(Math.abs(a.length-b.length)>1)return 9;const d=[];for(let i=0;i<=a.length;i++)d[i]=[i];for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return d[a.length][b.length]}
+
+let feats=[],play=[],FC,allKeys,C={};
+function colors(){const s=getComputedStyle(document.documentElement);C.sea=s.getPropertyValue('--sea');C.land=s.getPropertyValue('--land')}
+function init(){
+ const T=window.Datamap&&Datamap.prototype.worldTopo;if(!T)throw 0;
+ feats=topojson.feature(T,T.objects.world||T.objects[Object.keys(T.objects)[0]]).features;
+ feats.forEach(f=>{const cc=ISO[f.id];f.cc=cc;f.de=f.properties.name;
+  if(cc){f.de=(dnD&&dnD.of(cc))||f.de;const en=(dnE&&dnE.of(cc))||f.properties.name;
+   f.flag=String.fromCodePoint(...[...cc].map(c=>127397+c.charCodeAt(0)));
+   f.keys=[f.de,en,f.properties.name].concat((AL[f.id]||'').split(',')).map(norm).filter(Boolean)}});
+ play=feats.filter(f=>f.cc);allKeys=new Set(play.flatMap(f=>f.keys));FC={type:'FeatureCollection',features:feats};
+}
+const ok=(f,txt)=>{const t=norm(txt);if(!t)return false;if(f.keys.includes(t))return true;if(allKeys.has(t))return false;return t.length>=5&&f.keys.some(k=>lev(k,t)<=1)};
+
+// Globus
+const proj=d3.geo.orthographic().clipAngle(90).precision(.6),path=d3.geo.path().projection(proj).context(ctx),pp=d3.geo.path().projection(proj).context(pctx);
+let rot=[10,-20],zoom=1,W=300,H=300,cx=150,cy=150,R0=100,raf,hl=new Map(),S,g,mode='flag';
+const GREEN='#00d455',RED='#dc2626',PTS=[4,2,1,0],HS={flag:0,type:0};
+try{HS.flag=+localStorage.getItem('gq-flag')||0;HS.type=+localStorage.getItem('gq-type')||0}catch(e){}
+function colors(){const s=getComputedStyle(document.documentElement);['sea','land','done','miss'].forEach(k=>C[k]=s.getPropertyValue('--'+k))}
+function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+ const wide=W>800,vw=wide?W-350:W;cx=wide?350+vw/2:W/2;cy=H/2;R0=.47*Math.min(vw,wide?H:H*.7);draw()}
+function draw(){const R=R0*zoom;proj.scale(R).translate([cx,cy]).rotate(rot);ctx.clearRect(0,0,W,H);
+ ctx.fillStyle=C.sea;ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.fill();
+ ctx.fillStyle=C.land;ctx.beginPath();path(FC);ctx.fill();
+ ['ok','miss'].forEach(k=>{ctx.fillStyle=k=='ok'?C.done:C.miss;ctx.beginPath();g.res.forEach((v,f)=>{if(v===k)path(f)});ctx.fill()});
+ hl.forEach((col,f)=>{ctx.fillStyle=ctx.shadowColor=col;ctx.shadowBlur=col===GREEN?22:0;ctx.beginPath();path(f);ctx.fill()});ctx.shadowBlur=0;
+ ctx.strokeStyle='#000';ctx.lineWidth=.7;ctx.beginPath();path(FC);ctx.stroke();
+ ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.stroke()}
+function go(f){const c=d3.geo.centroid(f),b=d3.geo.bounds(f);let w=b[1][0]-b[0][0];if(w<0)w+=360;
+ const ext=Math.max(w,b[1][1]-b[0][1],5),z0=zoom,z1=Math.min(6,Math.max(1,70/ext)),r0=rot.slice(),tl=[-c[0],-c[1]],dl=((tl[0]-r0[0]+540)%360)-180,t=performance.now();
+ cancelAnimationFrame(raf);(function st(n){const k=Math.min(1,(n-t)/900),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+  rot=[r0[0]+dl*e,r0[1]+(tl[1]-r0[1])*e];zoom=z0+(z1-z0)*e;draw();if(k<1)raf=requestAnimationFrame(st)})(t)}
+function pick(x,y){pc.width=W;pc.height=H;feats.forEach((f,i)=>{pctx.fillStyle='rgb('+((i+1)>>8)+','+((i+1)&255)+',0)';pctx.beginPath();pp(f);pctx.fill()});
+ for(let r=0;r<=6;r+=2)for(let a=0;a<(r?8:1);a++){const px=Math.round(x+r*Math.cos(a*Math.PI/4)),py=Math.round(y+r*Math.sin(a*Math.PI/4));
+  if(px<0||py<0||px>=W||py>=H)continue;const d=pctx.getImageData(px,py,1,1).data;if(d[3]===255){const f=feats[(d[0]<<8|d[1])-1];if(f)return f}}}
+let dr=null;
+cv.onpointerdown=e=>{dr={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY};cv.setPointerCapture(e.pointerId);cancelAnimationFrame(raf)};
+cv.onpointermove=e=>{if(!dr)return;const k=90/(R0*zoom);rot=[rot[0]+(e.clientX-dr.x)*k,Math.max(-90,Math.min(90,rot[1]-(e.clientY-dr.y)*k))];dr.x=e.clientX;dr.y=e.clientY;draw()};
+cv.onpointerup=e=>{if(dr&&Math.hypot(e.clientX-dr.x0,e.clientY-dr.y0)<6)click(e.clientX,e.clientY);dr=null};
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.min(10,Math.max(.8,zoom*(e.deltaY<0?1.12:.89)));draw()},{passive:false});
+$('#zi').onclick=()=>{zoom=Math.min(10,zoom*1.3);draw()};$('#zo').onclick=()=>{zoom=Math.max(.8,zoom/1.3);draw()};
+
+// Spiel: ein Durchgang = alle Länder einmal in zufälliger Reihenfolge
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const mk=()=>({p:0,n:0,res:new Map(),deck:shuf(play.slice()),cur:null,wrong:0,done:false,end:false,m:['','']});
+const msg=(t,c)=>{g.m=[t,c];$('#msg').textContent=t;$('#msg').style.color=c?'var(--'+c+')':''};
+const dots=()=>{$('#dots').textContent=g.end?'':'●'.repeat(3-g.wrong)+'○'.repeat(g.wrong)};
+const stat=()=>{$('#sc').textContent='Land '+Math.min(g.n,play.length)+' von '+play.length+' · Punkte '+g.p+' · Highscore '+HS[mode]};
+function show(){hl.clear();const f=mode==='flag',c=g.cur,rev=g.done;
+ if(g.end){$('#flag').textContent='🏆';$('#q').textContent='Geschafft!';$('#sub').textContent='Du hast '+g.p+' von '+play.length*4+' möglichen Punkten erreicht.';
+  $('#typ').hidden=true;$('#nx').hidden=false;$('#nx').textContent='Neu starten';msg(g.m[0],'ok');dots();stat();draw();return}
+ $('#flag').textContent=f||rev?c.flag:'';$('#q').textContent=f||rev?c.de:'Wie heißt das grün markierte Land?';
+ $('#sub').textContent=f&&!rev?'Finde dieses Land auf dem Globus.':'';$('#typ').hidden=f;$('#nx').hidden=!rev;
+ $('#nx').textContent=g.deck.length?'Weiter':'Zum Ergebnis';$('#inp').disabled=rev;if(!rev)$('#inp').value='';
+ msg(g.m[0],g.m[1]);dots();stat();
+ if(!f||rev){hl.set(c,GREEN);go(c)}else draw();
+ if(!f&&!rev)$('#inp').focus({preventScroll:true})}
+function next(){if(!g.deck.length)return fin();g.cur=g.deck.pop();g.wrong=0;g.done=false;g.n++;g.m=['',''];show()}
+function fin(){g.end=true;let t='Dein Highscore: '+HS[mode]+' Punkte.';
+ if(g.p>HS[mode]){HS[mode]=g.p;t='Neuer Highscore!';try{localStorage.setItem('gq-'+mode,g.p)}catch(e){}}g.m=[t,'ok'];show()}
+const nxt=()=>{if(g.end){S[mode]=g=mk()}next()};
+function finish(win){g.done=true;const p=win?PTS[g.wrong]:0;g.p+=p;g.res.set(g.cur,win?'ok':'miss');
+ g.m=[win?'Richtig! +'+p+(p==1?' Punkt':' Punkte'):'Leider nicht geschafft: 0 Punkte. Das gesuchte Land ist jetzt markiert.',win?'ok':'no'];show();$('#nx').focus({preventScroll:true})}
+function miss(t){g.wrong++;dots();if(g.wrong>=3)finish(false);else msg(t+' Noch '+(3-g.wrong)+(g.wrong==2?' Versuch.':' Versuche.'),'no')}
+function click(x,y){if(g.done||g.end||mode!=='flag'||!g.cur)return;const f=pick(x,y);if(!f||g.res.has(f))return;
+ if(f===g.cur)return finish(true);
+ hl.set(f,RED);draw();setTimeout(()=>{if(hl.get(f)===RED){hl.delete(f);draw()}},800);miss('Nicht ganz: Das war '+f.de+'.')}
+function submit(){if(g.done||g.end||mode!=='type')return;const v=$('#inp').value.trim();if(!v)return;
+ if(ok(g.cur,v))finish(true);else{miss('„'+v+'“ ist leider falsch.');if(!g.done)$('#inp').select()}}
+$('#ok').onclick=submit;$('#nx').onclick=nxt;
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'||(e.target.tagName==='BUTTON'&&e.target.id!=='nx'))return;e.preventDefault();g.done||g.end?nxt():submit()});
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;g=S[mode];document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));g.cur||g.end?show():next()});
+let rsT;$('#rs').onclick=e=>{const b=e.target;if(b.dataset.s){clearTimeout(rsT);b.textContent='Neu starten';delete b.dataset.s;S[mode]=g=mk();next()}
+ else{b.dataset.s=1;b.textContent='Wirklich?';rsT=setTimeout(()=>{b.textContent='Neu starten';delete b.dataset.s},3000)}};
+if(!document.fullscreenEnabled)$('#fs').hidden=true;
+$('#fs').onclick=()=>{try{const r=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();r&&r.catch&&r.catch(()=>{})}catch(e){}};
+
+try{colors();init();S={flag:mk(),type:mk()};g=S.flag;addEventListener('resize',size);
+ matchMedia('(prefers-color-scheme:dark)').onchange=()=>{colors();draw()};size();next()}
+catch(e){$('#q').textContent='Kartendaten konnten nicht geladen werden.';$('#sub').textContent='Bitte die Seite neu laden und die Internetverbindung prüfen.'}
+</script></body></html>
