@@ -38,7 +38,7 @@ input{flex:1;min-width:0;font:inherit;padding:9px 12px;border-radius:8px;border:
 <canvas id="cv" aria-label="Weltkugel"></canvas>
 <div class="hud">
 <div class="top glass"><h1>🌍 Globus-Quiz</h1>
-<div class="seg"><button class="on" data-m="flag">Flagge zuordnen</button><button data-m="type">Name eingeben</button></div>
+<div class="seg"><button class="on" data-m="flag">Flaggen</button><button data-m="type">Namen</button></div>
 <div><button id="rs" class="ghost">Neu starten</button> <button id="fs" class="ghost" aria-label="Vollbild">⛶</button></div></div>
 <aside class="card glass">
 <p id="sc" class="mu"></p>
@@ -47,13 +47,14 @@ input{flex:1;min-width:0;font:inherit;padding:9px 12px;border-radius:8px;border:
 <p id="msg" aria-live="polite"></p>
 <div id="dots" aria-label="Verbleibende Versuche"></div>
 <button id="nx" hidden>Weiter</button>
-<p class="mu rules">Richtig im 1. Versuch 4 Punkte, im 2. Versuch 2, im 3. Versuch 1. Nach drei Fehlversuchen gibt es 0 Punkte und die Auflösung. Gelöste Länder bleiben grün, verpasste orange. Globus ziehen zum Drehen, Mausrad oder +/− zum Zoomen.</p>
+<p class="mu rules">Richtig im 1. Versuch 4 Punkte, im 2. Versuch 2, im 3. Versuch 1. Nach drei Fehlversuchen gibt es 0 Punkte und die Auflösung. Gelöste Ziele bleiben grün, verpasste orange. Kleine Länder und Sonderfälle erscheinen als Punkte. Globus ziehen zum Drehen, Mausrad oder +/− zum Zoomen.</p>
 </aside></div>
 <div class="zb"><button id="zi" aria-label="Näher">+</button><button id="zo" aria-label="Weiter weg">−</button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@3.5.17/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson@1.6.27/build/topojson.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/datamaps@0.5.9/dist/datamaps.world.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@amcharts/amcharts4-geodata@4.1.31/dist/script/worldLow.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const cv=$('#cv'),ctx=cv.getContext('2d'),pc=document.createElement('canvas'),pctx=pc.getContext('2d',{willReadFrequently:true});
@@ -63,16 +64,28 @@ let dnD,dnE;try{dnD=new Intl.DisplayNames(['de'],{type:'region'});dnE=new Intl.D
 const norm=s=>s.toLowerCase().replace(/\(.*?\)/g,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
 function lev(a,b){if(Math.abs(a.length-b.length)>1)return 9;const d=[];for(let i=0;i<=a.length;i++)d[i]=[i];for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return d[a.length][b.length]}
 
-let feats=[],play=[],FC,allKeys,C={};
-function colors(){const s=getComputedStyle(document.documentElement);C.sea=s.getPropertyValue('--sea');C.land=s.getPropertyValue('--land')}
+let feats=[],all=[],play=[],FC,allKeys,C={};
+// Name|Code (* = nur als Punkt, Flagge nach dem *)|Hinweis|Länge|Breite (Ersatzposition)
+const ENT=`Abchasien|*|De-facto-Regime|41.1|43.0;Afghanistan|AF;Ägypten|EG;Albanien|AL;Algerien|DZ;Andorra|AD||1.58|42.54;Angola|AO;Antigua und Barbuda|AG||-61.8|17.1;Äquatorialguinea|GQ;Argentinien|AR;Armenien|AM;Aruba|AW|Überseegebiet – Niederlande|-70.0|12.52;Aserbaidschan|AZ;Äthiopien|ET;Australien|AU;Bahamas|BS||-77.4|24.7;Bahrain|BH||50.55|26.05;Bangladesch|BD;Barbados|BB||-59.55|13.19;Belarus|BY;Belgien|BE;Belize|BZ;Benin|BJ;Bhutan|BT;Bolivien|BO;Bosnien und Herzegowina|BA;Botswana|BW;Brasilien|BR;Brunei|BN;Bulgarien|BG;Burkina Faso|BF;Burundi|BI;Chile|CL;China|CN;Cookinseln|CK|Assoziierter Staat – Neuseeland|-159.8|-21.2;Costa Rica|CR;Curaçao|CW|Überseegebiet – Niederlande|-68.95|12.17;Dänemark|DK;Demokratische Republik Kongo|CD;Deutschland|DE;Dominica|DM||-61.37|15.42;Dominikanische Republik|DO;Dschibuti|DJ;Ecuador|EC;El Salvador|SV;Elfenbeinküste|CI;Eritrea|ER;Estland|EE;Eswatini|SZ;Färöer|FO|Autonomes Gebiet – Dänemark|-6.9|62.0;Fidschi|FJ;Finnland|FI;Frankreich|FR;Gabun|GA;Gambia|GM;Gazastreifen|*PS|Teil Palästinas|34.4|31.4;Georgien|GE;Ghana|GH;Grenada|GD||-61.68|12.12;Griechenland|GR;Grönland|GL|Autonomes Gebiet – Dänemark;Großbritannien|GB;Guatemala|GT;Guinea|GN;Guinea-Bissau|GW;Guyana|GY;Haiti|HT;Honduras|HN;Indien|IN;Indonesien|ID;Irak|IQ;Iran|IR;Irland|IE;Island|IS;Israel|IL;Italien|IT;Jamaika|JM;Japan|JP;Jemen|YE;Jordanien|JO;Kambodscha|KH;Kamerun|CM;Kanada|CA;Kap Verde|CV||-23.6|15.1;Kasachstan|KZ;Kaschmir|*|Umstrittenes Gebiet|76.0|34.5;Katar|QA;Kenia|KE;Kirgisistan|KG;Kiribati|KI||173.0|1.4;Kolumbien|CO;Komoren|KM||43.35|-11.7;Kosovo|XK|Partiell anerkannter Staat|20.9|42.6;Kroatien|HR;Kuba|CU;Kuwait|KW;Laos|LA;Lesotho|LS;Lettland|LV;Libanon|LB;Liberia|LR;Libyen|LY;Liechtenstein|LI||9.55|47.16;Litauen|LT;Luxemburg|LU;Macau|MO|Sonderverwaltungszone – China|113.55|22.2;Madagaskar|MG;Malawi|MW;Malaysia|MY;Malediven|MV||73.5|3.2;Mali|ML;Malta|MT||14.4|35.9;Marokko|MA;Marshallinseln|MH||171.2|7.1;Mauretanien|MR;Mauritius|MU||57.55|-20.3;Mexiko|MX;Mikronesien|FM||158.2|6.9;Moldau|MD;Monaco|MC||7.42|43.74;Mongolei|MN;Montenegro|ME;Mosambik|MZ;Myanmar|MM;Namibia|NA;Nauru|NR||166.93|-0.53;Nepal|NP;Neuseeland|NZ;Nicaragua|NI;Niederlande|NL;Niger|NE;Nigeria|NG;Niue|NU|Assoziierter Staat – Neuseeland|-169.87|-19.05;Nordkorea|KP;Nordmazedonien|MK;Nordzypern|*|De-facto-Regime|33.5|35.25;Norwegen|NO;Oman|OM;Österreich|AT;Osttimor|TL;Pakistan|PK;Palästina|PS|UN-Beobachterstaat|35.2|31.9;Palau|PW||134.5|7.5;Panama|PA;Papua-Neuguinea|PG;Paraguay|PY;Peru|PE;Philippinen|PH;Polen|PL;Portugal|PT;Republik Kongo|CG;Ruanda|RW;Rumänien|RO;Russland|RU;Salomonen|SB;Sambia|ZM;Samoa|WS||-171.8|-13.75;San Marino|SM||12.46|43.94;São Tomé und Príncipe|ST||6.6|0.3;Schweden|SE;Schweiz|CH;Senegal|SN;Serbien|RS;Seychellen|SC||55.5|-4.65;Sierra Leone|SL;Simbabwe|ZW;Singapur|SG||103.82|1.35;Sint Maarten|SX|Überseegebiet – Niederlande|-63.06|18.04;Slowakei|SK;Slowenien|SI;Somalia|SO;Somaliland|*|De-facto-Regime|45.5|9.6;Spanien|ES;Sri Lanka|LK;St. Kitts und Nevis|KN||-62.75|17.33;St. Lucia|LC||-60.98|13.9;St. Vincent und die Grenadinen|VC||-61.2|13.25;Südafrika|ZA;Sudan|SD;Südkorea|KR;Südossetien|*|De-facto-Regime|44.1|42.35;Südsudan|SS;Suriname|SR;Svalbard|SJ|Sondergebiet – Norwegen|16.0|78.5;Syrien|SY;Tadschikistan|TJ;Taiwan|TW|Partiell anerkannter Staat;Tansania|TZ;Thailand|TH;Togo|TG;Tonga|TO||-175.2|-21.15;Transnistrien|*|De-facto-Regime|29.6|47.2;Trinidad und Tobago|TT;Tschad|TD;Tschechien|CZ;Tunesien|TN;Türkei|TR;Turkmenistan|TM;Tuvalu|TV||179.2|-8.5;Uganda|UG;Ukraine|UA;Ungarn|HU;Uruguay|UY;USA|US;Usbekistan|UZ;Vanuatu|VU;Vatikanstadt|VA|UN-Beobachterstaat|12.45|41.9;Venezuela|VE;Vereinigte Arabische Emirate|AE;Vietnam|VN;Westjordanland|*PS|Teil Palästinas|35.3|32.0;Westsahara|EH|Umstrittenes Gebiet;Zentralafrikanische Republik|CF;Zypern|CY`.split(';').map(r=>{const[n,c,nt,lo,la]=r.split('|');return{n,c,nt,lo:lo?+lo:null,la:la?+la:null}});
+const AK={'USA':'vereinigtestaaten,amerika','Großbritannien':'uk,vereinigteskoenigreich,england','Vereinigte Arabische Emirate':'vae','Tschechien':'tschechei','Elfenbeinküste':'cotedivoire','Osttimor':'timorleste','Nordmazedonien':'mazedonien','Myanmar':'burma','Eswatini':'swasiland','Belarus':'weissrussland','Demokratische Republik Kongo':'drkongo,kongokinshasa','Republik Kongo':'kongo,kongobrazzaville','Kap Verde':'kapverden,caboverde','Bosnien und Herzegowina':'bosnien','Vatikanstadt':'vatikan','Palästina':'palaestina','Gazastreifen':'gaza','Westjordanland':'westbank,cisjordanien','Abchasien':'abkhasien','Südossetien':'suedossetien','Transnistrien':'transnistria,pridnestrowien','Nordzypern':'nordcypern','Svalbard':'spitzbergen','Färöer':'faroeer,faeroeer,faroeinseln','Cookinseln':'cookislands','St. Kitts und Nevis':'saintkittsundnevis,stkitts','St. Lucia':'saintlucia','St. Vincent und die Grenadinen':'saintvincent,stvincent','São Tomé und Príncipe':'saotome','Kaschmir':'kashmir','Macau':'macao'};
+const nmx=(d,cc,x)=>{try{return d&&d.of(cc)||x}catch(e){return x}};
+const flagOf=cc=>cc?String.fromCodePoint(...[...cc].map(c=>127397+c.charCodeAt(0))):'🏳️';
+function colors(){const s=getComputedStyle(document.documentElement);['sea','land','done','miss'].forEach(k=>C[k]=s.getPropertyValue('--'+k))}
 function init(){
- const T=window.Datamap&&Datamap.prototype.worldTopo;if(!T)throw 0;
- feats=topojson.feature(T,T.objects.world||T.objects[Object.keys(T.objects)[0]]).features;
- feats.forEach(f=>{const cc=ISO[f.id];f.cc=cc;f.de=f.properties.name;
-  if(cc){f.de=(dnD&&dnD.of(cc))||f.de;const en=(dnE&&dnE.of(cc))||f.properties.name;
-   f.flag=String.fromCodePoint(...[...cc].map(c=>127397+c.charCodeAt(0)));
-   f.keys=[f.de,en,f.properties.name].concat((AL[f.id]||'').split(',')).map(norm).filter(Boolean)}});
- play=feats.filter(f=>f.cc);allKeys=new Set(play.flatMap(f=>f.keys));FC={type:'FeatureCollection',features:feats};
+ const A=window.am4geodata_worldLow,T=window.Datamap&&Datamap.prototype.worldTopo;
+ if(A)feats=A.features.map(f=>(f.cc=f.properties.id||f.id,f));
+ else if(T)feats=topojson.feature(T,T.objects.world||T.objects[Object.keys(T.objects)[0]]).features.map(f=>(f.cc=ISO[f.id],f));
+ else throw 0;
+ const seen={},rv=r=>r.reverse();
+ feats.forEach((f,i)=>{f.i=i;let a=d3.geo.area(f);
+  if(a>6.3){f.geometry.type=='Polygon'?f.geometry.coordinates.forEach(rv):f.geometry.coordinates.forEach(q=>q.forEach(rv));a=d3.geo.area(f)}
+  f.area=a;f.c=d3.geo.centroid(f);const cc=/^[A-Z]{2}$/.test(f.cc||'')?f.cc:null;f.cc=cc;f.de=nmx(dnD,cc,f.properties.name);f.parts=[f];
+  if(!cc)return;if(seen[cc]){const m=seen[cc];m.parts.push(f);m.area+=a;f.main=m;f.cc=null;f.parts=[]}else seen[cc]=f});
+ const extra=[];
+ ENT.forEach(e=>{const syn=e.c[0]==='*',cc=e.c.replace('*',''),en=cc?nmx(dnE,cc,''):'';let f=!syn&&seen[cc];
+  if(!f){if(e.lo==null)return;f={c:[e.lo,e.la],area:0,parts:[],i:feats.length+extra.length};extra.push(f)}
+  f.de=e.n;f.note=e.nt||'';f.flag=flagOf(cc);f.keys=[e.n,en].concat((AK[e.n]||'').split(',')).map(norm).filter(Boolean);play.push(f)});
+ all=feats.concat(extra);allKeys=new Set(play.flatMap(f=>f.keys));FC={type:'FeatureCollection',features:feats};
 }
 const ok=(f,txt)=>{const t=norm(txt);if(!t)return false;if(f.keys.includes(t))return true;if(allKeys.has(t))return false;return t.length>=5&&f.keys.some(k=>lev(k,t)<=1)};
 
@@ -80,46 +93,50 @@ const ok=(f,txt)=>{const t=norm(txt);if(!t)return false;if(f.keys.includes(t))re
 const proj=d3.geo.orthographic().clipAngle(90).precision(.6),path=d3.geo.path().projection(proj).context(ctx),pp=d3.geo.path().projection(proj).context(pctx);
 let rot=[10,-20],zoom=1,W=300,H=300,cx=150,cy=150,R0=100,raf,hl=new Map(),S,g,mode='flag';
 const GREEN='#00d455',RED='#dc2626',PTS=[4,2,1,0],HS={flag:0,type:0};
-try{HS.flag=+localStorage.getItem('gq-flag')||0;HS.type=+localStorage.getItem('gq-type')||0}catch(e){}
-function colors(){const s=getComputedStyle(document.documentElement);['sea','land','done','miss'].forEach(k=>C[k]=s.getPropertyValue('--'+k))}
+['flag','type'].forEach(m=>{try{HS[m]=+localStorage.getItem('gq-'+m)||0}catch(e){}});
+const vis=c=>d3.geo.distance(c,[-rot[0],-rot[1]])<1.55,tiny=(f,R)=>f.area*R*R<140;
 function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
  const wide=W>800,vw=wide?W-350:W;cx=wide?350+vw/2:W/2;cy=H/2;R0=.47*Math.min(vw,wide?H:H*.7);draw()}
+function dot(p,col,r,glow){ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.fillStyle=ctx.shadowColor=col;ctx.shadowBlur=glow?18:0;ctx.fill();ctx.shadowBlur=0;ctx.lineWidth=1.2;ctx.strokeStyle='#000';ctx.stroke()}
 function draw(){const R=R0*zoom;proj.scale(R).translate([cx,cy]).rotate(rot);ctx.clearRect(0,0,W,H);
  ctx.fillStyle=C.sea;ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.fill();
  ctx.fillStyle=C.land;ctx.beginPath();path(FC);ctx.fill();
- ['ok','miss'].forEach(k=>{ctx.fillStyle=k=='ok'?C.done:C.miss;ctx.beginPath();g.res.forEach((v,f)=>{if(v===k)path(f)});ctx.fill()});
- hl.forEach((col,f)=>{ctx.fillStyle=ctx.shadowColor=col;ctx.shadowBlur=col===GREEN?22:0;ctx.beginPath();path(f);ctx.fill()});ctx.shadowBlur=0;
+ ['ok','miss'].forEach(k=>{ctx.fillStyle=k=='ok'?C.done:C.miss;ctx.beginPath();g.res.forEach((v,f)=>{if(v===k)f.parts.forEach(q=>path(q))});ctx.fill()});
+ hl.forEach((col,f)=>{ctx.fillStyle=ctx.shadowColor=col;ctx.shadowBlur=col===GREEN?22:0;ctx.beginPath();(f.parts||[f]).forEach(q=>path(q));ctx.fill()});ctx.shadowBlur=0;
  ctx.strokeStyle='#000';ctx.lineWidth=.7;ctx.beginPath();path(FC);ctx.stroke();
- ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.stroke()}
-function go(f){const c=d3.geo.centroid(f),b=d3.geo.bounds(f);let w=b[1][0]-b[0][0];if(w<0)w+=360;
- const ext=Math.max(w,b[1][1]-b[0][1],5),z0=zoom,z1=Math.min(6,Math.max(1,70/ext)),r0=rot.slice(),tl=[-c[0],-c[1]],dl=((tl[0]-r0[0]+540)%360)-180,t=performance.now();
+ ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.stroke();
+ play.forEach(f=>{if(tiny(f,R)&&vis(f.c)){const v=g.res.get(f),h=hl.get(f);dot(proj(f.c),h||(v=='ok'?C.done:v?C.miss:'#222'),h===GREEN?7:3.5,h===GREEN)}})}
+function fly(c,z1){const z0=zoom,r0=rot.slice(),tl=[-c[0],-c[1]],dl=((tl[0]-r0[0]+540)%360)-180,t=performance.now();
  cancelAnimationFrame(raf);(function st(n){const k=Math.min(1,(n-t)/900),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
   rot=[r0[0]+dl*e,r0[1]+(tl[1]-r0[1])*e];zoom=z0+(z1-z0)*e;draw();if(k<1)raf=requestAnimationFrame(st)})(t)}
-function pick(x,y){pc.width=W;pc.height=H;feats.forEach((f,i)=>{pctx.fillStyle='rgb('+((i+1)>>8)+','+((i+1)&255)+',0)';pctx.beginPath();pp(f);pctx.fill()});
+function go(f){if(!f.geometry)return fly(f.c,12);const b=d3.geo.bounds(f);let w=b[1][0]-b[0][0];if(w<0)w+=360;fly(f.c,Math.min(8,Math.max(1,70/Math.max(w,b[1][1]-b[0][1],5))))}
+function pick(x,y){const R=R0*zoom,col=i=>'rgb('+((i+1)>>8)+','+((i+1)&255)+',0)';pc.width=W;pc.height=H;
+ feats.forEach(f=>{pctx.fillStyle=col(f.i);pctx.beginPath();pp(f);pctx.fill()});
+ play.forEach(f=>{if(tiny(f,R)&&vis(f.c)){const q=proj(f.c);pctx.fillStyle=col(f.i);pctx.beginPath();pctx.arc(q[0],q[1],6,0,7);pctx.fill()}});
  for(let r=0;r<=6;r+=2)for(let a=0;a<(r?8:1);a++){const px=Math.round(x+r*Math.cos(a*Math.PI/4)),py=Math.round(y+r*Math.sin(a*Math.PI/4));
-  if(px<0||py<0||px>=W||py>=H)continue;const d=pctx.getImageData(px,py,1,1).data;if(d[3]===255){const f=feats[(d[0]<<8|d[1])-1];if(f)return f}}}
+  if(px<0||py<0||px>=W||py>=H)continue;const d=pctx.getImageData(px,py,1,1).data;if(d[3]===255){const f=all[(d[0]<<8|d[1])-1];if(f)return f.main||f}}}
 let dr=null;
 cv.onpointerdown=e=>{dr={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY};cv.setPointerCapture(e.pointerId);cancelAnimationFrame(raf)};
 cv.onpointermove=e=>{if(!dr)return;const k=90/(R0*zoom);rot=[rot[0]+(e.clientX-dr.x)*k,Math.max(-90,Math.min(90,rot[1]-(e.clientY-dr.y)*k))];dr.x=e.clientX;dr.y=e.clientY;draw()};
 cv.onpointerup=e=>{if(dr&&Math.hypot(e.clientX-dr.x0,e.clientY-dr.y0)<6)click(e.clientX,e.clientY);dr=null};
-cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.min(10,Math.max(.8,zoom*(e.deltaY<0?1.12:.89)));draw()},{passive:false});
-$('#zi').onclick=()=>{zoom=Math.min(10,zoom*1.3);draw()};$('#zo').onclick=()=>{zoom=Math.max(.8,zoom/1.3);draw()};
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.min(30,Math.max(.8,zoom*(e.deltaY<0?1.12:.89)));draw()},{passive:false});
+$('#zi').onclick=()=>{zoom=Math.min(30,zoom*1.3);draw()};$('#zo').onclick=()=>{zoom=Math.max(.8,zoom/1.3);draw()};
 
-// Spiel: ein Durchgang = alle Länder einmal in zufälliger Reihenfolge
+// Spiel: ein Durchgang = alle Länder der Liste einmal in zufälliger Reihenfolge
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const mk=()=>({p:0,n:0,res:new Map(),deck:shuf(play.slice()),cur:null,wrong:0,done:false,end:false,m:['','']});
 const msg=(t,c)=>{g.m=[t,c];$('#msg').textContent=t;$('#msg').style.color=c?'var(--'+c+')':''};
 const dots=()=>{$('#dots').textContent=g.end?'':'●'.repeat(3-g.wrong)+'○'.repeat(g.wrong)};
 const stat=()=>{$('#sc').textContent='Land '+Math.min(g.n,play.length)+' von '+play.length+' · Punkte '+g.p+' · Highscore '+HS[mode]};
-function show(){hl.clear();const f=mode==='flag',c=g.cur,rev=g.done;
+function show(){hl.clear();const ty=mode==='type',c=g.cur,rev=g.done;
  if(g.end){$('#flag').textContent='🏆';$('#q').textContent='Geschafft!';$('#sub').textContent='Du hast '+g.p+' von '+play.length*4+' möglichen Punkten erreicht.';
   $('#typ').hidden=true;$('#nx').hidden=false;$('#nx').textContent='Neu starten';msg(g.m[0],'ok');dots();stat();draw();return}
- $('#flag').textContent=f||rev?c.flag:'';$('#q').textContent=f||rev?c.de:'Wie heißt das grün markierte Land?';
- $('#sub').textContent=f&&!rev?'Finde dieses Land auf dem Globus.':'';$('#typ').hidden=f;$('#nx').hidden=!rev;
+ $('#flag').textContent=!ty||rev?c.flag:'';$('#q').textContent=!ty||rev?c.de:'Wie heißt das grün markierte Land?';
+ $('#sub').textContent=rev?c.note:!ty?(c.note?c.note+' · ':'')+'Finde dieses Land auf dem Globus.':'';$('#typ').hidden=!ty;$('#nx').hidden=!rev;
  $('#nx').textContent=g.deck.length?'Weiter':'Zum Ergebnis';$('#inp').disabled=rev;if(!rev)$('#inp').value='';
  msg(g.m[0],g.m[1]);dots();stat();
- if(!f||rev){hl.set(c,GREEN);go(c)}else draw();
- if(!f&&!rev)$('#inp').focus({preventScroll:true})}
+ if(ty||rev){hl.set(c,GREEN);go(c)}else draw();
+ if(ty&&!rev)$('#inp').focus({preventScroll:true})}
 function next(){if(!g.deck.length)return fin();g.cur=g.deck.pop();g.wrong=0;g.done=false;g.n++;g.m=['',''];show()}
 function fin(){g.end=true;let t='Dein Highscore: '+HS[mode]+' Punkte.';
  if(g.p>HS[mode]){HS[mode]=g.p;t='Neuer Highscore!';try{localStorage.setItem('gq-'+mode,g.p)}catch(e){}}g.m=[t,'ok'];show()}
